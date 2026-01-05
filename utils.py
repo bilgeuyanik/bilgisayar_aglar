@@ -2,13 +2,12 @@ import math
 import networkx as nx
 
 class CostCalculator:
-    """
-    Proje Dok�man� B�l�m 3'teki metrikleri hesaplar.
-    """
+
+  
 
     def __init__(self, G, w_delay=0.33, w_reliability=0.33, w_resource=0.33):
         self.G = G
-        # A��rl�klar� normalize et (Toplam� 1 olacak �ekilde)
+        # Ağırlıklar normalize edilir toplamlar 1 olmalı.
         total_w = w_delay + w_reliability + w_resource
         self.w_delay = w_delay / total_w
         self.w_rel = w_reliability / total_w
@@ -16,11 +15,11 @@ class CostCalculator:
 
     def calculate_path_metrics(self, path, required_bandwidth_mbps=0):
         """
-        Bir yolun Gecikme, G�venilirlik ve Kaynak Maliyetini hesaplar.
-        required_bandwidth_mbps: Yolun taşıması gereken minimum bant genişliği (B).
-        D�n��: (total_delay, reliability_cost, resource_cost)
+        Bir yolun Gecikme, Guvenilirlik ve Kaynak Maliyetini hesaplar.
+        required_bandwidth_mbps: Yolun tasıması gereken minimum bant genişliği (B).
+        
         """
-        # Yol bo�sa veya ge�ersizse sonsuz d�nd�r
+        # yol bossa veya gecersizse sonsuz dondur.
         if not path or len(path) < 2:
              return float('inf'), float('inf'), float('inf')
 
@@ -28,29 +27,29 @@ class CostCalculator:
         reliability_cost = 0
         resource_cost = 0
 
-        # --- 1. D���m (Node) Maliyetleri ---
-        # PDF Madde 3.1'e g�re: Kaynak (S) ve Hedef (D) i�lem s�releri hari� tutulur.
+        # Node Maaliyetleri
+        # S ve D haric Tutulur.
         # path[0] -> Kaynak, path[-1] -> Hedef
         
         for i, node_id in enumerate(path):
             node_data = self.G.nodes[node_id]
 
-            # Gecikme: Sadece ara d���mler i�in ekle
+            # Gecikme: Sadece ara node'lar icin
             if i != 0 and i != len(path) - 1:
                 total_delay += node_data.get('s_ms', 0)
 
-            # G�venilirlik: T�m d���mler (S ve D dahil) ayakta olmal�
+            # Guvenilirlik: Tum dugumler S ve D dahil
             r_node = node_data.get('r_node', 0.99)
             if r_node > 0:
                 reliability_cost += -math.log(r_node)
             else:
-                reliability_cost += 100 # Ceza puan�
+                reliability_cost += 100 # Ceza puan eklenir
 
-        # --- 2. Ba�lant� (Link) Maliyetleri ---
+        # --- 2.Link Maliyetleri ---
         for i in range(len(path) - 1):
             u, v = path[i], path[i+1]
 
-            # E�er haritada b�yle bir ba� yoksa yol ge�ersizdir
+            # Eger haritada boyle bir bag yoksa yol gecersiz sayılır.
             if not self.G.has_edge(u, v):
                 return float('inf'), float('inf'), float('inf')
 
@@ -61,39 +60,40 @@ class CostCalculator:
             if required_bandwidth_mbps > 0 and required_bandwidth_mbps > bw:
                  return float('inf'), float('inf'), float('inf')
 
-            # Link Gecikmesi [cite: 42]
+            # Link Gecikmesi 
             total_delay += edge_data.get('delay_ms', 0)
 
-            # Link G�venilirli�i [cite: 49] (Logaritmik toplama d�n��t�r�ld�)
+            # Link Guvenilirligi  (Logaritmik toplama donusturulur)
             r_link = edge_data.get('r_link', 0.99)
             if r_link > 0:
                 reliability_cost += -math.log(r_link)
             else:
                 reliability_cost += 100
 
-            # Kaynak Maliyeti (1 Gbps / Bandwidth) [cite: 57]
+            # Kaynak Maliyeti (1 Gbps / Bandwidth) 
             bw = edge_data.get('capacity_mbps', 100)
             if bw > 0:
                 resource_cost += (1000.0 / bw)
             else:
-                resource_cost += 1000 # Bant geni�li�i 0 ise b�y�k ceza
+                resource_cost += 1000 # Bant genisligi 0 ise buyuk ceza verilir.
 
         return total_delay, reliability_cost, resource_cost
 
     def calculate_total_fitness(self, path, required_bandwidth_mbps=0):
         """
-        A��rl�kl� Toplam Y�ntemi ile tek bir skor �retir.
-        Daha D���K puan = Daha �Y� yol.
+        Agirlikli Toplam Yontemi ile tek bir skor uretilir.
+        Daha Dusuk puan = Daha iyi yol.
         """
         d, r, res = self.calculate_path_metrics(path, required_bandwidth_mbps)
 
-        # E�er yol ge�ersizse (sonsuz d�nd�yse)
+        # Yol gecersiz ise
         if d == float('inf'):
             return float('inf')
 
-        # Form�l: W_delay * Delay + W_rel * Rel_Cost + W_res * Res_Cost [cite: 66-68]
+        # Formul: W_delay * Delay + W_rel * Rel_Cost + W_res * Res_Cost 
         total_cost = (self.w_delay * d) + \
                      (self.w_rel * r) + \
                      (self.w_res * res)
+
 
         return total_cost
